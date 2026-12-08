@@ -30,7 +30,7 @@ depends_on: Union[str, Sequence[str], None] = None
 def upgrade() -> None:
     op.execute(
         """
-        CREATE TABLE autokmdb_entity_descriptions (
+        CREATE TABLE IF NOT EXISTS autokmdb_entity_descriptions (
             id INT AUTO_INCREMENT PRIMARY KEY,
             entity_type VARCHAR(16) NOT NULL,
             entity_id INT NOT NULL,

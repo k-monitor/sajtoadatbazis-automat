@@ -15,10 +15,11 @@ from urllib.parse import quote_plus
 from dotenv import load_dotenv
 
 # Load env vars from webapp/data/.env regardless of where alembic is invoked from.
-load_dotenv(Path(__file__).resolve().parent.parent / "data" / ".env", override=True)
+# Variables already set in the shell take precedence over the file.
+load_dotenv(Path(__file__).resolve().parent.parent / "data" / ".env", override=False)
 
-# When tunneling, override host/port to point at the local tunnel.
-# Set MYSQL_HOST=127.0.0.1 and MYSQL_PORT=3307 in your shell when running alembic.
+# When tunneling, override host/port/db to point at the local tunnel, e.g.
+# MYSQL_PORT=3307 MYSQL_DB=autokmdb_test alembic current
 user = os.environ["MYSQL_USER"]
 password = quote_plus(os.environ["MYSQL_PASS"])
 host = os.environ["MYSQL_HOST"]
@@ -52,6 +53,22 @@ def include_name(name, type_, parent_names):
     if type_ == "table":
         return name.startswith("autokmdb_")
     return True
+
+
+def allow_zero_dates(connection) -> None:
+    """Drop the zero-date sql_modes for the migration session.
+
+    The timestamps of the autokmdb_* tables default to '0000-00-00 00:00:00'.
+    MySQL 8's default sql_mode (strict + NO_ZERO_DATE) rejects such a default
+    in CREATE TABLE and in every ALTER TABLE of these tables, CREATE INDEX and
+    DROP INDEX included. MySQL 5.5 does not set these modes by default.
+    """
+    mode = connection.exec_driver_sql("SELECT @@SESSION.sql_mode").scalar()
+    keep = [m for m in mode.split(",") if m and m not in ("NO_ZERO_DATE", "NO_ZERO_IN_DATE")]
+    connection.exec_driver_sql("SET SESSION sql_mode = %s", (",".join(keep),))
+    # End the transaction the statements above began, so that alembic's
+    # begin_transaction() below opens and commits its own.
+    connection.commit()
 
 
 def run_migrations_offline() -> None:
@@ -93,6 +110,7 @@ def run_migrations_online() -> None:
     )
 
     with connectable.connect() as connection:
+        allow_zero_dates(connection)
         context.configure(
             connection=connection,
             target_metadata=target_metadata,

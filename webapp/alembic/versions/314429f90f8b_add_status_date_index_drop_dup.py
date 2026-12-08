@@ -13,6 +13,9 @@ usable index range.
 
 Also drops idx_news_group_min_id which duplicates idx_news_grouped_lookup.
 
+Both steps check the existing indexes first, so the revision also runs on a
+fresh database and on one that drifted before alembic.
+
 Revision ID: 314429f90f8b
 Revises: 4907e74c1344
 Create Date: 2026-05-06
@@ -21,6 +24,7 @@ Create Date: 2026-05-06
 from typing import Sequence, Union
 
 from alembic import op
+from sqlalchemy import inspect
 
 
 revision: str = "314429f90f8b"
@@ -29,19 +33,29 @@ branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
 
+def _existing_indexes() -> set[str]:
+    return {ix["name"] for ix in inspect(op.get_bind()).get_indexes("autokmdb_news")}
+
+
 def upgrade() -> None:
-    op.create_index(
-        "idx_news_status_date",
-        "autokmdb_news",
-        ["classification_label", "processing_step", "annotation_label", "article_date"],
-    )
-    op.drop_index("idx_news_group_min_id", table_name="autokmdb_news")
+    existing = _existing_indexes()
+    if "idx_news_status_date" not in existing:
+        op.create_index(
+            "idx_news_status_date",
+            "autokmdb_news",
+            ["classification_label", "processing_step", "annotation_label", "article_date"],
+        )
+    if "idx_news_group_min_id" in existing:
+        op.drop_index("idx_news_group_min_id", table_name="autokmdb_news")
 
 
 def downgrade() -> None:
-    op.drop_index("idx_news_status_date", table_name="autokmdb_news")
-    op.create_index(
-        "idx_news_group_min_id",
-        "autokmdb_news",
-        ["group_id", "id"],
-    )
+    existing = _existing_indexes()
+    if "idx_news_status_date" in existing:
+        op.drop_index("idx_news_status_date", table_name="autokmdb_news")
+    if "idx_news_group_min_id" not in existing:
+        op.create_index(
+            "idx_news_group_min_id",
+            "autokmdb_news",
+            ["group_id", "id"],
+        )
