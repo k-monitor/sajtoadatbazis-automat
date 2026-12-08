@@ -401,6 +401,8 @@ def add_url():
         return jsonify({}), 400
 
     url: str = content["url"]
+    if len(url) > db.URL_MAX_LENGTH:
+        return jsonify({"error": f"Az URL túl hosszú (legfeljebb {db.URL_MAX_LENGTH} karakter)"}), 400
     if db.check_url_exists(url):
         return jsonify({"error": "Cikk már létezik"}), 400
     db.init_news(

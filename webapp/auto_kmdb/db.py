@@ -65,6 +65,42 @@ def _log_slow_query(conn, cursor, statement, parameters, context, executemany):
         )
 
 
+# The autokmdb_* tables are utf8 (3 bytes a character, so that their prefix indexes fit MySQL 5.5),
+# which cannot hold emoji and the other characters outside the Basic Multilingual Plane. MySQL 5.5
+# cut a value off at the first such character. MySQL 8 refuses the statement: a write with 1366
+# "Incorrect string value" (strict mode), a comparison with such a column (a search, a url or name
+# lookup) with 1267 "Illegal mix of collations". Drop these characters from every value sent.
+_NON_BMP_CHARACTERS = re.compile("[\U00010000-\U0010FFFF]")
+
+
+def _drop_non_bmp(params: Any) -> Any:
+    if not isinstance(params, dict):
+        return params
+    return {
+        key: _NON_BMP_CHARACTERS.sub("", value) if isinstance(value, str) else value
+        for key, value in params.items()
+    }
+
+
+@event.listens_for(engine, "before_cursor_execute", retval=True)
+def _drop_non_bmp_from_params(conn, cursor, statement, parameters, context, executemany):
+    if executemany:
+        return statement, [_drop_non_bmp(p) for p in parameters]
+    return statement, _drop_non_bmp(parameters)
+
+
+def _fit(value: Optional[str], length: int) -> Optional[str]:
+    """
+    value cut to the length of its varchar column: MySQL 5.5 cut longer values silently, MySQL 8
+    (strict mode) refuses them with 1406 "Data too long".
+    """
+    return value[:length] if value else value
+
+
+# source_url and clean_url of autokmdb_news are varchar(512)
+URL_MAX_LENGTH = 512
+
+
 def _fetch_all_dicts(query: str, params: Optional[dict] = None) -> list[dict]:
     """Execute a SELECT and return rows as a list of dicts."""
     with engine.connect() as conn:
@@ -508,8 +544,8 @@ def save_download_step(
                is_paywalled = :is_paywalled
            WHERE id = :id""",
         {
-            "text": text, "title": title, "description": description,
-            "authors": authors, "date": date, "is_paywalled": is_paywalled, "id": id,
+            "text": text, "title": _fit(title, 512), "description": _fit(description, 1024),
+            "authors": _fit(authors, 512), "date": date, "is_paywalled": is_paywalled, "id": id,
         },
     )
 
@@ -529,8 +565,8 @@ def skip_same_news(
            article_date = COALESCE(:date, article_date), is_paywalled = :is_paywalled
            WHERE id = :id""",
         {
-            "text": text, "title": title, "description": description,
-            "authors": authors, "date": date, "is_paywalled": is_paywalled, "id": id,
+            "text": text, "title": _fit(title, 512), "description": _fit(description, 1024),
+            "authors": _fit(authors, 512), "date": date, "is_paywalled": is_paywalled, "id": id,
         },
     )
 
@@ -1705,7 +1741,8 @@ def annote_positive(
                     text = :text, mod_id = :user_id, category = :category
                     WHERE id = :id"""),
             {
-                "news_id": news_id, "title": title, "description": description,
+                "news_id": news_id, "title": _fit(title, 512),
+                "description": _fit(description, 1024),
                 "text": text_content, "user_id": user_id, "category": category, "id": id,
             },
         )
@@ -2118,8 +2155,8 @@ def get_description_entity(entity_type: str, entity_id: int) -> Optional[dict]:
 
 _DESCRIPTION_ARTICLE_COLUMNS = """
     n.news_id,
-    nl.name AS title,
-    nl.teaser,
+    MAX(nl.name) AS title,
+    MAX(nl.teaser) AS teaser,
     n.source_url,
     FROM_UNIXTIME(n.pub_time) AS date,
     MAX(nn.name) AS newspaper
@@ -2280,7 +2317,9 @@ def save_description_suggestion(
 def save_description_error(id: int, error: str) -> None:
     _execute(
         "UPDATE autokmdb_entity_descriptions SET status = 'error', error = :error WHERE id = :id",
-        {"id": id, "error": error},
+        # TEXT holds 64 KB; an error can carry a whole HTML page. Failing to save it would leave
+        # the request queued and generated again and again.
+        {"id": id, "error": error[:10000]},
     )
 
 
