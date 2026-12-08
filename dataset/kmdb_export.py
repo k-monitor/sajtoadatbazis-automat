@@ -4,7 +4,7 @@ from dotenv import load_dotenv
 import os
 import jsonlines
 
-load_dotenv('../webapp/.env')
+load_dotenv('../webapp/.env', override=True)  # Load environment variables from .env file
 
 
 def get_news_data():

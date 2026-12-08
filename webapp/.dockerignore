@@ -1,0 +1,6 @@
+# Build context for auto_kmdb (docker-compose.yml uses context '.').
+# Only the package is needed; keep secrets, data, logs and the frontend out.
+*
+!auto_kmdb
+auto_kmdb/.env
+**/__pycache__

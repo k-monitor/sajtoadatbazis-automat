@@ -27,11 +27,13 @@ jobs:
         port: 22
         command_timeout: 30m
         script: |
+          set -e
           cd ~/sajtoadatbazis-automat/webapp
           git pull
           git status
+          # Build while the old containers keep serving; reuses the layer cache.
+          podman-compose build
           podman-compose down
-          podman image rm localhost/webapp_auto_kmdb
-          podman image rm localhost/webapp_frontend
-          podman image rm localhost/webapp_ssh_tunnel
           podman-compose up -d
+          # Remove the previous, now untagged images.
+          podman image prune -f
