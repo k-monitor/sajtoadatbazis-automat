@@ -709,13 +709,6 @@ def get_articles_by_day(
         })
     return final_results
 
-# Add these indexes to your database for optimal performance:
-# CREATE INDEX idx_autokmdb_news_article_date ON autokmdb_news (article_date);
-# CREATE INDEX idx_autokmdb_news_processing_annotation ON autokmdb_news (processing_step, annotation_label, negative_reason);
-# CREATE INDEX idx_autokmdb_news_classification_step ON autokmdb_news (classification_label, processing_step, annotation_label, skip_reason);
-# CREATE INDEX idx_autokmdb_news_newspaper_date ON autokmdb_news (newspaper_id, article_date);
-# CREATE INDEX idx_autokmdb_news_compound ON autokmdb_news (article_date, newspaper_id, processing_step, annotation_label, classification_label);
-
 
 def find_group_by_autokmdb_id(autokmdb_id):
     return _fetch_scalar(
@@ -1315,8 +1308,11 @@ def get_articles(
 
     # Status condition
     if status == "mixed":
+        # skip_reason is compared directly, not through COALESCE(), so that idx_news_mixed_listing
+        # can range over article_date after it.
         conditions.append(
-            "n.classification_label = 1 AND n.processing_step = 4 AND n.annotation_label IS NULL AND COALESCE(n.skip_reason, 0) = 0"
+            "n.classification_label = 1 AND n.processing_step = 4 AND n.annotation_label IS NULL"
+            " AND (n.skip_reason = 0 OR n.skip_reason IS NULL)"
         )
     elif status == "positive":
         conditions.append("n.processing_step = 5 AND n.annotation_label = 1")
