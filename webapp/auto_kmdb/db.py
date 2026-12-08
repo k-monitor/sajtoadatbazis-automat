@@ -323,11 +323,15 @@ def init_news(
     elif source == "api":
         source_value = 2
     cre_time = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    # article_date is a NOT NULL timestamp. MySQL 5.5 silently stores the
+    # current time for a NULL, MySQL 8 (explicit_defaults_for_timestamp) raises
+    # 1048 instead: fall back to cre_time explicitly. The processor replaces it
+    # with the date found on the page (COALESCE(:date, article_date)).
     _execute(
         """INSERT INTO autokmdb_news
            (source, source_url, clean_url, processing_step, cre_time, article_date,
             newspaper_name, newspaper_id, version_number, mod_id)
-           VALUES (:source, :source_url, :clean_url, 0, :cre_time, :pub_time,
+           VALUES (:source, :source_url, :clean_url, 0, :cre_time, COALESCE(:pub_time, :cre_time),
                    :newspaper_name, :newspaper_id, :version, :user_id)""",
         {
             "source": source_value,

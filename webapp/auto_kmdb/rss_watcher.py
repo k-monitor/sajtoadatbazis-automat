@@ -57,15 +57,19 @@ def rss_watcher(app_context):
             if not db.check_url_exists(article["clean_url"]) and not skip_url(
                 article["clean_url"]
             ) and not re.fullmatch(r'.*\/\d{4}\/\d{2}', article["clean_url"]):
-                db.init_news(
-                    "rss",
-                    article["url"],
-                    article["clean_url"],
-                    article["newspaper"],
-                    article["newspaper_id"],
-                    1,
-                    article["release_date"],
-                )
+                # One failing insert must not end the watcher thread.
+                try:
+                    db.init_news(
+                        "rss",
+                        article["url"],
+                        article["clean_url"],
+                        article["newspaper"],
+                        article["newspaper_id"],
+                        1,
+                        article["release_date"],
+                    )
+                except Exception:
+                    logging.exception("Could not save " + article["clean_url"])
 
 
 def skip_url(url) -> bool:
