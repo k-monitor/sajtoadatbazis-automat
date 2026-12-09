@@ -57,15 +57,19 @@ def rss_watcher(app_context):
             if not db.check_url_exists(article["clean_url"]) and not skip_url(
                 article["clean_url"]
             ) and not re.fullmatch(r'.*\/\d{4}\/\d{2}', article["clean_url"]):
-                db.init_news(
-                    "rss",
-                    article["url"],
-                    article["clean_url"],
-                    article["newspaper"],
-                    article["newspaper_id"],
-                    1,
-                    article["release_date"],
-                )
+                # One failing insert must not end the watcher thread.
+                try:
+                    db.init_news(
+                        "rss",
+                        article["url"],
+                        article["clean_url"],
+                        article["newspaper"],
+                        article["newspaper_id"],
+                        1,
+                        article["release_date"],
+                    )
+                except Exception:
+                    logging.exception("Could not save " + article["clean_url"])
 
 
 def skip_url(url) -> bool:
@@ -181,6 +185,10 @@ def get_new_from_rss(newspaper, newspapers, dont_convert: bool = False):
         # parsed_date = datetime.strptime(release_date, '%Y-%m-%dT%H:%M:%S.%f%z')
         # pub_time = parsed_date.astimezone(ZoneInfo("Europe/Budapest"))
         clean_url: str = clear_url(url)
+        if max(len(url.strip()), len(clean_url)) > db.URL_MAX_LENGTH:
+            # Does not fit the url columns: it would be refused again on every pass.
+            logging.debug("URL too long, skipped: " + clean_url)
+            continue
         if not db.check_url_exists(clean_url) and not skip_url(
             clean_url
         ) and not re.fullmatch(r'.*\/\d{4}\/\d{2}', clean_url):

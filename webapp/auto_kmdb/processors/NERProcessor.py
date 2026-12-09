@@ -24,6 +24,11 @@ import spacy
 from spacy.language import Language
 
 
+def _or_none(value, cast):
+    """value converted with cast, or None if it is missing (None, NaN, pd.NA)."""
+    return None if pd.isna(value) else cast(value)
+
+
 def join_entities(classifications: list[dict]) -> list[dict]:
     """
     Joins detected entities if entity_i and entity_i+1 are beside eachother in the text. This is
@@ -234,15 +239,18 @@ class NERProcessor(Processor):
                 )
                 for start_char in mapping.index.values:
                     entity_infos = mapping.loc[start_char]
+                    # Plain Python values: the driver rejects numpy types, and an
+                    # entity not linked to the db must be stored as NULL, not 'None'
+                    # (which MySQL 5.5 turned into 0 and MySQL 8 refuses).
                     db_function(
                         next_row["id"],
                         entity_infos.loc["combed_mapping"],
-                        str(entity_infos.loc["keyword_id"]),
+                        _or_none(entity_infos.loc["keyword_id"], int),
                         entity_infos.loc["detected_ent_raw"],
-                        str(start_char),
+                        int(start_char),
                         add_institution_dot(entity_infos.loc["detected_ent"], type),
-                        str(entity_infos.loc["score"]),
-                        str(entity_infos.loc["class"]),
+                        _or_none(entity_infos.loc["score"], float),
+                        _or_none(entity_infos.loc["class"], int),
                     )
                 del mapping
                 gc.collect()

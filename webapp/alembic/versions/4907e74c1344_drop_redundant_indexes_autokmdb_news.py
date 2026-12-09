@@ -16,6 +16,9 @@ Keepers (9):
   idx_news_sorting, idx_autokmdb_news_newspaper_date, idx_news_grouped_lookup,
   idx_news_positive_negative, idx_autokmdb_news_processing_annotation
 
+Only the indexes that exist are dropped: databases drifted apart before
+alembic, and on a fresh database the baseline creates none of them.
+
 Run this off-peak. MySQL 5.5 DDL is not online; each DROP INDEX briefly
 locks the table.
 
@@ -27,6 +30,7 @@ Create Date: 2026-05-06
 from typing import Sequence, Union
 
 from alembic import op
+from sqlalchemy import inspect
 
 
 revision: str = "4907e74c1344"
@@ -93,9 +97,15 @@ INDEXES_TO_DROP = [
 ]
 
 
+def _existing_indexes() -> set[str]:
+    return {ix["name"] for ix in inspect(op.get_bind()).get_indexes("autokmdb_news")}
+
+
 def upgrade() -> None:
+    existing = _existing_indexes()
     for idx in INDEXES_TO_DROP:
-        op.drop_index(idx, table_name="autokmdb_news")
+        if idx in existing:
+            op.drop_index(idx, table_name="autokmdb_news")
 
 
 def downgrade() -> None:

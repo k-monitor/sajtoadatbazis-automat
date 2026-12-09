@@ -10,6 +10,7 @@ A [k-monitor sajtóadatbázisának](https://adatbazis.k-monitor.hu/) bővítés�
 git clone https://github.com/k-monitor/sajtoadatbazis-automat
 cd sajtoadatbazis-automat/webapp
 cp data/.env.example data/.env
+cp ssh_tunnel.env.example ssh_tunnel.env  # SSH szerverek a db-hez és a proxyhoz
 podman-compose up
 ```
 

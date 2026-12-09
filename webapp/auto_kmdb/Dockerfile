@@ -1,22 +1,32 @@
-FROM python:3.12
+# Build stage: the full image already ships gcc, g++ and git, which some
+# requirements need (compiled packages, git+https installs).
+FROM python:3.12-bookworm AS build
 
+RUN python -m venv /opt/venv
+ENV PATH=/opt/venv/bin:$PATH
+
+# Only requirements.txt here, so code changes don't invalidate this layer.
+COPY auto_kmdb/requirements.txt /tmp/requirements.txt
+RUN --mount=type=cache,target=/root/.cache/pip \
+    pip install pip==23.3.2 && \
+    pip install -r /tmp/requirements.txt
+
+# Runtime stage
+FROM python:3.12-slim-bookworm
+
+ENV PATH=/opt/venv/bin:$PATH
 WORKDIR /usr/src/app
 
+COPY --from=build /opt/venv /opt/venv
+
+# Only Firefox is used (processors/DownloadProcessor.py).
+RUN playwright install --with-deps firefox && \
+    rm -rf /var/lib/apt/lists/* && \
+    mkdir -p /var/log/auto_kmdb
+
+# Models are not baked in: at runtime data/.env sets TRANSFORMERS_CACHE=data/.cache,
+# i.e. the bind-mounted host directory, where they are downloaded once and kept.
 COPY auto_kmdb auto_kmdb
-
-RUN mkdir -p /var/log/auto_kmdb
-RUN apt update
-RUN apt install -y wget git gcc g++
-
-RUN --mount=type=bind,rw,source=data,target=/usr/src/app/data wget 'https://docs.google.com/spreadsheets/d/e/2PACX-1vTJLsof1CkRQ4hkw_bPSxtbpk5mo1ucUN0iUvZHHEd2SySJLrGOEsGPSbdsQ1JPJOy2ksgvJVPVxuTw/pub?gid=1567624346&single=true&output=csv' -O data/places_synonym.csv
-RUN --mount=type=bind,rw,source=data,target=/usr/src/app/data wget 'https://docs.google.com/spreadsheets/d/e/2PACX-1vTJLsof1CkRQ4hkw_bPSxtbpk5mo1ucUN0iUvZHHEd2SySJLrGOEsGPSbdsQ1JPJOy2ksgvJVPVxuTw/pub?gid=1205893612&single=true&output=csv' -O data/institutions_synonym.csv
-
-RUN pip install pip==23.3.2
-RUN pip install -r auto_kmdb/requirements.txt
-RUN python auto_kmdb/init_container.py
-
-RUN playwright install-deps
-RUN playwright install firefox
 
 EXPOSE 8000
 

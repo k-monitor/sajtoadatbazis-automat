@@ -1,6 +1,5 @@
 from time import sleep
 import logging
-import traceback
 
 
 class Processor:
@@ -25,12 +24,7 @@ class Processor:
         while True:
             try:
                 self.process_next()
-            except Exception as e:
-                logging.error(
-                    "encountered error in processing loop",
-                    e,
-                    "stacktrace:",
-                    traceback.format_exc(),
-                )
+            except Exception:
+                logging.exception("encountered error in processing loop")
                 sleep(60)
             sleep(3)
