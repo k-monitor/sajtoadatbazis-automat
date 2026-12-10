@@ -535,11 +535,19 @@ def api_add_description():
     if entity_type not in db.DESCRIPTION_ENTITY_TABLES:
         return jsonify({"error": "Ismeretlen entitás típus!"}), 400
 
+    # The prompt edited on the UI, otherwise it is built when the request is processed.
+    custom_system_instruction = str(content.get("system_instruction") or "").strip() or None
+    custom_prompt = str(content.get("prompt") or "").strip() or None
+    if bool(custom_system_instruction) != bool(custom_prompt):
+        return jsonify({"error": "A rendszerprompt és a prompt sem lehet üres!"}), 400
+
     entity = db.get_description_entity(entity_type, entity_id)
     if entity is None:
         return jsonify({"error": "Nem található az entitás!"}), 404
 
-    id = db.add_description_request(entity_type, entity_id, entity["name"], user_id)
+    id = db.add_description_request(
+        entity_type, entity_id, entity["name"], user_id, custom_system_instruction, custom_prompt
+    )
     if id is None:
         return jsonify({"error": "Ehhez már van feldolgozás alatt álló vagy ellenőrizendő leírás!"}), 409
     return jsonify({"id": id}), 200

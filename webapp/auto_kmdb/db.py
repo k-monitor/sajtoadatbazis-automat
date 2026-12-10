@@ -2247,10 +2247,19 @@ def get_description_related(
 
 
 def add_description_request(
-    entity_type: str, entity_id: int, entity_name: str, user_id: int
+    entity_type: str,
+    entity_id: int,
+    entity_name: str,
+    user_id: int,
+    custom_system_instruction: Optional[str] = None,
+    custom_prompt: Optional[str] = None,
 ) -> Optional[int]:
     """
     Queues the entity for description generation.
+
+    Args:
+        custom_system_instruction, custom_prompt: Sent instead of the prompt built from the KMDB, if
+            the user edited it.
 
     Returns:
         Id of the new request, or None if the entity already has one that is queued or waiting
@@ -2268,15 +2277,25 @@ def add_description_request(
             return None
         return conn.execute(
             text("""INSERT INTO autokmdb_entity_descriptions
-                        (entity_type, entity_id, entity_name, status, cre_id, mod_id, cre_time)
-                    VALUES (:type, :id, :name, 'queued', :user_id, :user_id, NOW())"""),
-            {"type": entity_type, "id": entity_id, "name": entity_name, "user_id": user_id},
+                        (entity_type, entity_id, entity_name, status, custom_system_instruction,
+                         custom_prompt, cre_id, mod_id, cre_time)
+                    VALUES (:type, :id, :name, 'queued', :custom_system_instruction, :custom_prompt,
+                            :user_id, :user_id, NOW())"""),
+            {
+                "type": entity_type,
+                "id": entity_id,
+                "name": entity_name,
+                "custom_system_instruction": custom_system_instruction,
+                "custom_prompt": custom_prompt,
+                "user_id": user_id,
+            },
         ).lastrowid
 
 
 def get_next_description_request() -> Optional[dict]:
     return _fetch_one_dict(
-        """SELECT id, entity_type, entity_id, entity_name FROM autokmdb_entity_descriptions
+        """SELECT id, entity_type, entity_id, entity_name, custom_system_instruction, custom_prompt
+           FROM autokmdb_entity_descriptions
            WHERE status = 'queued'
            ORDER BY cre_time, id
            LIMIT 1"""
