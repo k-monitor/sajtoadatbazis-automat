@@ -81,6 +81,29 @@ async function finishLogin() {
   }
 }
 
+const modelOptions = computed(() =>
+  (props.status?.models || []).map((m: any) => ({
+    slug: m.slug,
+    label: m.display_name + (m.slug === props.status.default_model ? " (alapértelmezett)" : ""),
+  }))
+);
+
+// Recreates the select, which would keep showing a choice that could not be saved.
+const modelSelectKey = ref(0);
+
+async function chooseModel(model: string) {
+  busy.value = "model";
+  try {
+    const status = await $authFetch(baseUrl + "/api/chatgpt/model", { method: "POST", body: { model } });
+    emit("update:status", status);
+  } catch (error) {
+    modelSelectKey.value++;
+    emit("error", error);
+  } finally {
+    busy.value = null;
+  }
+}
+
 async function logout() {
   busy.value = "logout";
   try {
@@ -134,13 +157,19 @@ async function logout() {
           description="Jelentkezz be újra, és engedélyezd a ChatGPT-előfizetésed használatát ennek az alkalmazásnak. Addig a leírások a sorban várakoznak." />
         <template v-else>
           <p class="text-sm text-green-700 mt-2">ChatGPT-előfizetés használatban</p>
-          <p class="text-sm text-gray-600 mt-2">
-            Modell: <span class="font-mono">{{ status.model || "?" }}</span>,
-            webes keresés: {{ status.web_search ? "be" : "ki" }}
+          <div v-if="modelOptions.length" class="flex items-center gap-2 mt-3 text-sm">
+            <span class="text-gray-600">Modell:</span>
+            <USelect :key="modelSelectKey" :model-value="status.model" :options="modelOptions" option-attribute="label"
+              value-attribute="slug" class="flex-grow" :loading="busy === 'model'" :disabled="busy === 'model'"
+              @update:model-value="chooseModel" />
+          </div>
+          <p v-else class="text-sm text-gray-600 mt-2">
+            Modell: <span class="font-mono">{{ status.model || "?" }}</span>
           </p>
-          <p v-if="status.models?.length" class="text-xs text-gray-500 mt-1">
-            Elérhető modellek: {{ status.models.map((m: any) => m.slug).join(", ") }}. Másikat a
-            DESCRIPTION_CHATGPT_MODEL beállítással választhatsz.
+          <p class="text-xs text-gray-500 mt-1">
+            A választott modellel készül minden következő leírás, bárki indítja. Az alapértelmezettet a
+            DESCRIPTION_CHATGPT_MODEL beállítás adja meg (ha üres, a fiók alapértelmezett modellje).
+            Webes keresés: {{ status.web_search ? "be" : "ki" }}.
           </p>
         </template>
 

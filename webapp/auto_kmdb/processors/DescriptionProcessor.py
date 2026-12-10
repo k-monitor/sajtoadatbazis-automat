@@ -27,7 +27,8 @@ DESCRIPTION_OPENAI_MODEL = environ.get("DESCRIPTION_OPENAI_MODEL", "")
 DESCRIPTION_OPENAI_EXTRA_BODY = environ.get("DESCRIPTION_OPENAI_EXTRA_BODY", "")
 # Gemini always gets Google Search, OpenAI compatible models only if they can search the web.
 DESCRIPTION_OPENAI_WEB_SEARCH = environ.get("DESCRIPTION_OPENAI_WEB_SEARCH", "false").lower() == "true"
-# Empty for the default model of the connected account.
+# The default model, which can be changed on the descriptions page. Empty for the default model of
+# the connected account.
 DESCRIPTION_CHATGPT_MODEL = environ.get("DESCRIPTION_CHATGPT_MODEL", "")
 # The web search of the plan depends on the model and the account.
 DESCRIPTION_CHATGPT_WEB_SEARCH = environ.get("DESCRIPTION_CHATGPT_WEB_SEARCH", "true").lower() == "true"
@@ -35,9 +36,13 @@ DESCRIPTION_CHATGPT_WEB_SEARCH = environ.get("DESCRIPTION_CHATGPT_WEB_SEARCH", "
 DESCRIPTION_MAX_ARTICLES = int(environ.get("DESCRIPTION_MAX_ARTICLES", "10"))
 
 
+def default_chatgpt_model() -> str:
+    return DESCRIPTION_CHATGPT_MODEL or chatgpt.default_model()
+
+
 def description_model() -> str:
     if DESCRIPTION_PROVIDER == "chatgpt":
-        return DESCRIPTION_CHATGPT_MODEL or chatgpt.default_model()
+        return chatgpt.chosen_model() or default_chatgpt_model()
     return DESCRIPTION_OPENAI_MODEL if DESCRIPTION_PROVIDER == "openai" else DESCRIPTION_GEMINI_MODEL
 
 
