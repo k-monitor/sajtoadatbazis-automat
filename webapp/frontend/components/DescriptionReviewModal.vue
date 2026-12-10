@@ -201,7 +201,9 @@ async function copyText() {
           <pre class="text-xs whitespace-pre-wrap bg-gray-50 border border-gray-200 rounded p-2 max-h-64 overflow-y-auto">{{ description.old_bodytext }}</pre>
         </details>
         <details v-if="description.prompt" class="mt-2">
-          <summary class="cursor-pointer font-bold select-none">Prompt</summary>
+          <summary class="cursor-pointer font-bold select-none">
+            Prompt<span v-if="description.custom_prompt" class="font-normal text-amber-700"> (kézzel átírt)</span>
+          </summary>
           <pre class="text-xs whitespace-pre-wrap bg-gray-50 border border-gray-200 rounded p-2 mt-2 max-h-96 overflow-y-auto">{{ description.prompt }}</pre>
         </details>
 

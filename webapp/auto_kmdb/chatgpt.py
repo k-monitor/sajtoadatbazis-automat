@@ -277,6 +277,9 @@ def finish_login(callback_url: str) -> None:
                 f"Ez nem a korábban csatlakoztatott fiók ({state.get('email')}). "
                 "Másik fiókhoz a „Másik fiókkal” gombot használd!"
             )
+        if claims["sub"] != state.get("subject"):
+            # Another account may not have the chosen model.
+            state.pop("model", None)
         state.update(
             {
                 "issuer": ISSUER,
@@ -446,6 +449,22 @@ def default_model() -> str:
     if not models:
         raise ValueError("A ChatGPT fiókhoz nem tartozik használható modell.")
     return models[0]["slug"]
+
+
+def chosen_model() -> Optional[str]:
+    """The model chosen on the descriptions page, None if the default is used."""
+    return _load().get("model")
+
+
+def choose_model(model: Optional[str]) -> None:
+    """Kept with the connection, as it applies to every user. None goes back to the default."""
+    with _lock:
+        state = _load()
+        if model:
+            state["model"] = model
+        else:
+            state.pop("model", None)
+        _save(state)
 
 
 def create_response(body: dict) -> dict:

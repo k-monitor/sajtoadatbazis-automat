@@ -6,6 +6,7 @@ from auto_kmdb.processors.DescriptionProcessor import (
     DESCRIPTION_CHATGPT_WEB_SEARCH,
     DESCRIPTION_PROVIDER,
     build_prompt,
+    default_chatgpt_model,
 )
 from auto_kmdb.utils.preprocess import clear_url
 from math import ceil
@@ -534,11 +535,19 @@ def api_add_description():
     if entity_type not in db.DESCRIPTION_ENTITY_TABLES:
         return jsonify({"error": "Ismeretlen entitás típus!"}), 400
 
+    # The prompt edited on the UI, otherwise it is built when the request is processed.
+    custom_system_instruction = str(content.get("system_instruction") or "").strip() or None
+    custom_prompt = str(content.get("prompt") or "").strip() or None
+    if bool(custom_system_instruction) != bool(custom_prompt):
+        return jsonify({"error": "A rendszerprompt és a prompt sem lehet üres!"}), 400
+
     entity = db.get_description_entity(entity_type, entity_id)
     if entity is None:
         return jsonify({"error": "Nem található az entitás!"}), 404
 
-    id = db.add_description_request(entity_type, entity_id, entity["name"], user_id)
+    id = db.add_description_request(
+        entity_type, entity_id, entity["name"], user_id, custom_system_instruction, custom_prompt
+    )
     if id is None:
         return jsonify({"error": "Ehhez már van feldolgozás alatt álló vagy ellenőrizendő leírás!"}), 409
     return jsonify({"id": id}), 200
@@ -634,17 +643,43 @@ def chatgpt_status() -> dict:
     status = {
         "provider": DESCRIPTION_PROVIDER,
         "web_search": DESCRIPTION_CHATGPT_WEB_SEARCH,
-        "model": DESCRIPTION_CHATGPT_MODEL or None,
+        "model": chatgpt.chosen_model() or DESCRIPTION_CHATGPT_MODEL or None,
+        "default_model": DESCRIPTION_CHATGPT_MODEL or None,
         "models": None,
         **chatgpt.status(),
     }
     if status["connected"] and status["plan_usage"]:
         try:
-            status["models"] = chatgpt.list_models()
-            status["model"] = status["model"] or chatgpt.default_model()
+            models = chatgpt.list_models()
+            status["default_model"] = default_chatgpt_model()
+            status["model"] = status["model"] or status["default_model"]
+            # The configured or the chosen model may not be listed, but it is still offered.
+            for slug in dict.fromkeys([status["default_model"], status["model"]]):
+                if all(m["slug"] != slug for m in models):
+                    models = [*models, {"slug": slug, "display_name": slug}]
+            status["models"] = models
         except Exception as e:
             logging.warning(f"Could not list the ChatGPT models: {e}")
     return status
+
+
+@api.route("/chatgpt/model", methods=["POST"])
+def api_chatgpt_model():
+    session_id: Optional[str] = get_session_id(request)
+    if not db.validate_session(session_id):
+        return jsonify({"error": "Nem vagy bejelentkezve!"}), 401
+
+    content: dict = request.json or {}
+    model = content.get("model")
+    try:
+        default = default_chatgpt_model()
+        if model != default and all(m["slug"] != model for m in chatgpt.list_models()):
+            return jsonify({"error": f"Ez a modell nem érhető el a ChatGPT fiókkal: {model}"}), 400
+    except (chatgpt.ChatGPTUnavailable, ValueError) as e:
+        return jsonify({"error": f"Nem sikerült lekérni a ChatGPT modelleket: {e}"}), 503
+    # Choosing the default is not kept, so a later change of DESCRIPTION_CHATGPT_MODEL applies.
+    chatgpt.choose_model(None if model == default else model)
+    return jsonify(chatgpt_status()), 200
 
 
 @api.route("/chatgpt", methods=["GET"])

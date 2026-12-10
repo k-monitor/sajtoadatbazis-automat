@@ -19,6 +19,9 @@ const baseUrl = config.public.baseUrl;
 const entityType = ref("person");
 const entity = ref<any | null>(null);
 const preview = ref<any | null>(null);
+// The prompt in the editors, sent with the request only if it differs from the preview.
+const systemInstruction = ref("");
+const promptText = ref("");
 const loadingPreview = ref(false);
 const submitting = ref(false);
 
@@ -28,9 +31,12 @@ const entities = computed(() => {
   return [...list].sort((a, b) => articleCount(b) - articleCount(a));
 });
 
-const previewText = computed(() =>
-  preview.value ? `${preview.value.system_instruction}\n\n---\n\n${preview.value.prompt}` : ""
+const promptEdited = computed(
+  () =>
+    !!preview.value &&
+    (systemInstruction.value !== preview.value.system_instruction || promptText.value !== preview.value.prompt)
 );
+const promptValid = computed(() => !promptEdited.value || (!!systemInstruction.value.trim() && !!promptText.value.trim()));
 
 watch(entityType, () => {
   entity.value = null;
@@ -61,6 +67,7 @@ async function loadPreview() {
     preview.value = await $authFetch(baseUrl + "/api/descriptions/prompt", {
       query: { entity_type: entityType.value, entity_id: entity.value.id },
     });
+    resetPrompt();
   } catch (error) {
     emit("error", error);
   } finally {
@@ -68,12 +75,21 @@ async function loadPreview() {
   }
 }
 
+function resetPrompt() {
+  systemInstruction.value = preview.value?.system_instruction ?? "";
+  promptText.value = preview.value?.prompt ?? "";
+}
+
 async function submit() {
   submitting.value = true;
   try {
     await $authFetch(baseUrl + "/api/descriptions", {
       method: "POST",
-      body: { entity_type: entityType.value, entity_id: entity.value.id },
+      body: {
+        entity_type: entityType.value,
+        entity_id: entity.value.id,
+        ...(promptEdited.value ? { system_instruction: systemInstruction.value, prompt: promptText.value } : {}),
+      },
     });
     entity.value = null;
     emit("queued");
@@ -114,7 +130,7 @@ async function submit() {
 
       <p class="text-sm text-gray-500 mt-3">
         A generálás a háttérben fut, a kész javaslat az Ellenőrizendő fülön jelenik meg. A prompt előnézet nem
-        küld kérést a modellnek.
+        küld kérést a modellnek, de a promptot átírhatod, és a generálás az átírt prompttal indul.
       </p>
 
       <div v-if="preview" class="mt-4">
@@ -122,14 +138,29 @@ async function submit() {
           {{ preview.article_count }} KMDB cikk a promptban,
           {{ preview.web_search ? "a további forrásokat a modell webes kereséssel keresi meg." : "a modell nem keres a weben, csak ezekből dolgozik." }}
         </p>
-        <pre class="text-xs whitespace-pre-wrap bg-gray-50 border border-gray-200 rounded p-2 max-h-96 overflow-y-auto">{{ previewText }}</pre>
+        <p class="text-sm font-semibold mt-3 mb-1">Rendszerprompt</p>
+        <UTextarea v-model="systemInstruction" autoresize :rows="4" :maxrows="12" resize
+          size="xs" textarea-class="font-mono" />
+        <p class="text-sm font-semibold mt-3 mb-1">Prompt</p>
+        <UTextarea v-model="promptText" autoresize :rows="8" :maxrows="24" resize
+          size="xs" textarea-class="font-mono" />
+        <div v-if="promptEdited" class="flex items-center gap-2 mt-1">
+          <p class="text-xs" :class="promptValid ? 'text-amber-700' : 'text-red-700'">
+            {{ promptValid ? "Átírt prompt: újragenerálásnál is ez lesz elküldve." : "A rendszerprompt és a prompt sem lehet üres." }}
+          </p>
+          <UButton size="xs" color="gray" variant="ghost" icon="i-heroicons-arrow-uturn-left" @click="resetPrompt">
+            Visszaállítás
+          </UButton>
+        </div>
       </div>
 
       <div class="flex justify-end gap-2 mt-4">
         <UButton color="gray" variant="outline" :disabled="!entity" :loading="loadingPreview" @click="loadPreview">
-          Prompt előnézet
+          {{ preview ? "Prompt újratöltése" : "Prompt előnézet" }}
         </UButton>
-        <UButton :disabled="!entity" :loading="submitting" @click="submit">Generálás indítása</UButton>
+        <UButton :disabled="!entity || !promptValid" :loading="submitting" @click="submit">
+          {{ promptEdited ? "Generálás az átírt prompttal" : "Generálás indítása" }}
+        </UButton>
       </div>
     </div>
   </UModal>
